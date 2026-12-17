@@ -341,3 +341,103 @@ Nginx 的 `location /api/` 未生效。确认 `proxy_pass http://taiyuan_api;`�
 
 **Q：要不要上 CDN**
 当前静态资源总大小约 600KB（gzip 后 ~170KB），CDN 收益有限。用户量上来后再考虑。
+
+---
+
+## 十、实际部署记录：36.136.99.11（仅 IP，无域名）
+
+2026-12-17 完成的一次真实部署，供复现参考。
+
+| 项 | 值 |
+|---|---|
+| 服务器 | 36.136.99.11（Ubuntu 22.04 / 8 核 / 7.7G / 492G）|
+| 访问地址 | http://36.136.99.11/ |
+| 端口暴露 | 仅 80（22 为 SSH；3002/3306 仅监听回环）|
+| 进程管理 | PM2（`pm2-root.service` 开机自启）|
+| 数据库 | Docker `mysql:8.0`，数据卷 `tyzk-mysql-data` |
+| 前端 | `/var/www/taiyuan-zhongkao`，Nginx 托管 |
+| 代码 | `/srv/taiyuanzhongkao` |
+| 备份 | 每日 3:00 → `/srv/backups/tyzk/`，保留 14 天 |
+
+### 关键命令
+
+```bash
+# 1) 基础环境（Node 20 / Nginx / PM2）
+curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
+apt-get install -y nodejs nginx
+npm i -g pm2
+
+# 2) MySQL（Docker，仅绑定回环）
+docker run -d --name tyzk-mysql --restart=unless-stopped \
+  -e MYSQL_ROOT_PASSWORD=<root密码> \
+  -e MYSQL_DATABASE=taiyuan_zhongkao \
+  -e MYSQL_USER=taiyuan -e MYSQL_PASSWORD=<应用密码> \
+  -p 127.0.0.1:3306:3306 -v tyzk-mysql-data:/var/lib/mysql mysql:8.0
+
+# 3) 代码上传（本地 git 工作区打包，排除运行时不需要的目录）
+#    注意：--exclude 按路径片段匹配，'pages' 会误伤
+#    taiyuan-zhongkao-volunteer/src/pages，务必写完整路径或改用 rsync
+tar -czf /tmp/tyzk-deploy.tar.gz \
+  --exclude='.git' --exclude='node_modules' --exclude='coze_import' \
+  backend data scripts taiyuan-zhongkao-volunteer deploy docs README.md
+scp /tmp/tyzk-deploy.tar.gz root@36.136.99.11:/tmp/
+ssh root@36.136.99.11 'mkdir -p /srv/taiyuanzhongkao && tar -xzf /tmp/tyzk-deploy.tar.gz -C /srv/taiyuanzhongkao'
+
+# 4) 建表 + 导入
+for f in backend/database/migrations/*.sql; do
+  docker exec -i tyzk-mysql mysql -uroot -p<root密码> taiyuan_zhongkao < "$f"
+done
+cd backend && npm ci --omit=dev && npm run seed
+
+# 5) 前端构建 + 部署
+cd taiyuan-zhongkao-volunteer && npm ci && npm run build
+cp -r dist/* /var/www/taiyuan-zhongkao/
+
+# 6) Nginx（仅 IP 版配置）
+cp deploy/nginx-ip.conf /etc/nginx/sites-available/taiyuan-zhongkao
+ln -sf /etc/nginx/sites-available/taiyuan-zhongkao /etc/nginx/sites-enabled/
+rm -f /etc/nginx/sites-enabled/default
+nginx -t && systemctl reload nginx
+
+# 7) 后端
+pm2 start deploy/ecosystem.config.cjs && pm2 save && pm2 startup systemd
+
+# 8) 防火墙 + 备份
+ufw allow 22/tcp && ufw allow 80/tcp && ufw allow 443/tcp && ufw enable
+crontab -e   # 添加：0 3 * * * /usr/local/bin/tyzk-backup.sh
+```
+
+### 两个实践要点
+
+**1. 导入数据慢就调 MySQL 提交策略**
+
+逐条 INSERT 时每个事务都要 fsync，在部分服务器磁盘上慢到 1.2 秒/条
+（seed 需 40 分钟以上）。导入前临时放开：
+
+```sql
+SET GLOBAL innodb_flush_log_at_trx_commit = 2;
+SET GLOBAL sync_binlog = 0;
+```
+
+导入后**务必恢复**为 `1`（否则宕机可能丢最后 1 秒数据）：
+
+```sql
+SET GLOBAL innodb_flush_log_at_trx_commit = 1;
+SET GLOBAL sync_binlog = 1;
+```
+
+实测同一份 seed 从 >40 分钟降到 **9.4 秒**。
+
+**2. nginx 1.18 不支持 `http2 on;`**
+
+Ubuntu 22.04 自带 nginx 1.18，`http2 on;` 是 1.25+ 的写法。
+老版本请写 `listen 443 ssl http2;`（仓库 `deploy/nginx.conf` 已改为兼容写法）。
+
+### 过渡期的限制
+
+- **没有 HTTPS**：无域名无法申请免费证书，浏览器会标记"不安全"。
+- **SEO 与分享**：仅 IP 的链接无法被搜索引擎正常收录，也不适合印在宣传材料上。
+- **小程序不能用**：微信要求 HTTPS 且域名需备案（见 MINIPROGRAM.md）。
+
+后续有域名并备案完成后，按方案 A 的步骤 8 换用 `deploy/nginx.conf` 并
+`certbot --nginx` 即可升级为 HTTPS。

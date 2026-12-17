@@ -236,21 +236,7 @@ async function main() {
       [s.code, s.name, s.type, s.district]
     );
   }
-  // 重算 is_current：以本次导入的最新年份有录取数据的学校为准
-  const maxYear = Math.max(...loaded.map(d => d.year));
-  await pool.execute('UPDATE schools SET is_current = 0');
-  await pool.execute(
-    `UPDATE schools s
-     SET s.is_current = 1
-     WHERE EXISTS (
-       SELECT 1 FROM (
-         SELECT DISTINCT school_code FROM admission_lines WHERE year = ?
-       ) t WHERE t.school_code = s.code
-     )`,
-    [maxYear]
-  );
-  const [[curRow]] = await pool.query('SELECT COUNT(*) AS n FROM schools WHERE is_current = 1');
-  console.log(`✅ schools：${schoolMap.size} 条（当前在用 ${curRow.n} 条，基准年 ${maxYear}）`);
+  console.log(`✅ schools：${schoolMap.size} 条`);
 
   // ---- 3. admission_lines ----
   // 优先从 data/history-full.json 导入：该文件已做"代码-校名一致性校验"，
@@ -355,6 +341,24 @@ async function main() {
   }
   console.log(`✅ admission_lines：${lineCount} 条`);
   }
+
+  // 重算 is_current：以本次导入的最新年份有录取数据的学校为准。
+  // 必须放在 admission_lines 写入之后——此前写在 schools 段，
+  // 全新数据库上 admission_lines 尚为空，会把所有学校标成"非当前"。
+  const maxYear = Math.max(...loaded.map(d => d.year));
+  await pool.execute('UPDATE schools SET is_current = 0');
+  await pool.execute(
+    `UPDATE schools s
+     SET s.is_current = 1
+     WHERE EXISTS (
+       SELECT 1 FROM (
+         SELECT DISTINCT school_code FROM admission_lines WHERE year = ?
+       ) t WHERE t.school_code = s.code
+     )`,
+    [maxYear]
+  );
+  const [[curRow]] = await pool.query('SELECT COUNT(*) AS n FROM schools WHERE is_current = 1');
+  console.log(`✅ schools：${schoolMap.size} 条（当前在用 ${curRow.n} 条，基准年 ${maxYear}）`);
 
   // ---- 4. junior_schools + quota_allocations（2025/2026 结构化数据）----
   let juniorCount = 0;
