@@ -113,6 +113,7 @@ cd backend && npm run seed
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | 部署上线、运维、备份、常见问题 |
 | [docs/PREDICTION_2027.md](docs/PREDICTION_2027.md) | 数据审计、算法修正、回测证据 |
 | [docs/MINIPROGRAM.md](docs/MINIPROGRAM.md) | 微信小程序部署：备案、域名配置、审核发布 |
+| [docs/PAYMENT.md](docs/PAYMENT.md) | 收费功能设计：计费规则、支付流程、前置条件清单 |
 | [docs/ENROLLMENT_PLAN.md](docs/ENROLLMENT_PLAN.md) | 招生计划采集与特征有效性验证（结论：不纳入模型）|
 | [backend/docs/ALGORITHM_V1.5.md](backend/docs/ALGORITHM_V1.5.md) | 算法与接口详解 |
 | [backend/README.md](backend/README.md) | 后端启动、接口清单、测试 |
