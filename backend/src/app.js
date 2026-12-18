@@ -7,6 +7,7 @@ import schoolRoutes from './routes/schoolRoutes.js';
 import juniorSchoolRoutes from './routes/juniorSchoolRoutes.js';
 import yearRoutes from './routes/yearRoutes.js';
 import recommendationRoutes from './routes/recommendationRoutes.js';
+import billingRoutes from './routes/billingRoutes.js';
 import { ALGORITHM_INFO } from './config/algorithmInfo.js';
 import { API_GROUPS, toFlatIndex } from './config/apiEndpoints.js';
 import { renderApiDocs } from './docs/apiDocsHtml.js';
@@ -118,6 +119,9 @@ app.use(
   }),
   recommendationRoutes
 );
+
+// 账号 / 订单 / 支付（收费功能）
+app.use('/api', billingRoutes);
 
 // 算法信息（唯一事实来源：config/algorithmInfo.js）
 app.get('/api/algorithm/info', (req, res) => {

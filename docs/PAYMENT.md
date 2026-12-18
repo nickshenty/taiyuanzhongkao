@@ -1,7 +1,8 @@
 # 收费功能设计（付费使用）
 
 > 目标：前 2 次使用免费，第 3 次起 20 元 / 次，接入微信支付与支付宝。
-> 状态：**设计稿** —— 支付通道尚未接入，前置条件见第八节。
+> 状态：**阶段 0 已实现**（手机号登录、免费额度、订单、人工确认支付）；
+> 在线支付通道待营业执照 + 备案域名就绪后接入（见第八节）。
 
 ---
 
@@ -327,3 +328,48 @@ CREATE TABLE orders (
 5. **是否设单账号月度上限**？（建议：10 次 / 200 元）
 6. **PC 端要不要支持**？（微信 Native 扫码 + 支付宝电脑网站支付）
 7. **小程序是否同步收款**？（需小程序备案 + 虚拟支付；iOS 需接入小程序虚拟支付）
+
+
+---
+
+## 十三、阶段 0 实现记录（2026-12-18）
+
+已落地的部分（不依赖支付通道）：
+
+| 能力 | 实现 |
+|------|------|
+| 手机号验证码登录 | 迁移 006：`users` / `sms_codes`；`POST /api/auth/send-code`、`/api/auth/login` |
+| 登录令牌 | HMAC-SHA256 签名，`AUTH_SECRET` 配置；前端 localStorage 保存 |
+| 免费额度 | 每账号 2 次，事务内 `SELECT ... FOR UPDATE` 防止并发超发 |
+| 订单 | `orders` 表，20 元 / 次，30 分钟超时，`usage_records.order_id` 唯一键保证幂等 |
+| 付费墙 | 额度用尽返回 `needPay + order + preview`；前端轮询订单状态 |
+| 支付（人工） | `POST /api/admin/orders/:no/paid`（需 `X-Admin-Token`） |
+| 开关 | `BILLING_ENABLED=false` 保持免费行为；`true` 启用计费 |
+| 测试 | 单元测试 8 项；浏览器端到端 6 项全过 |
+
+**关键开关**（`backend/.env`）：
+
+```env
+BILLING_ENABLED=false          # 正式开放收费时改为 true
+FREE_TRIAL_LIMIT=2
+PRICE_FEN=2000                 # 20 元
+ORDER_TTL_MIN=30
+AUTH_SECRET=<随机 32 字节>
+SMS_PROVIDER=console           # 正式开放前必须换成真实短信服务
+ADMIN_TOKEN=<随机字符串>
+```
+
+> ⚠️ 正式开放登录前，需要接入真实短信服务（`SMS_PROVIDER=aliyun` 并填 AccessKey），
+> 否则验证码只打印在服务端日志，用户收不到。
+
+### 已发现的 bug 与修复
+
+- **前端重复提交**：提交后 `setSearchParams` 更新 URL，会再次触发
+  "URL 参数自动提交" effect，导致同一次操作扣 2 次免费额度。
+  已在 `handleSubmit` 中先置 `autoRan = true` 修复。
+
+### 未完成（阶段 1）
+
+- 微信 H5 / 支付宝 手机网站支付接入（需商户号 + 备案域名 + HTTPS）
+- 真实短信服务
+- 小程序端登录与付费墙同步

@@ -7,8 +7,53 @@
     </view>
   </view>
 
-  <!-- 输入区 -->
-  <view class="card">
+  <!-- 计费开启且未登录：只显示登录 -->
+  <view class="card" wx:if="{{me && me.billing && me.billing.enabled && !me.loggedIn}}">
+    <view class="label">手机号登录</view>
+    <view class="hint" style="margin-bottom:16rpx;">
+      同一手机号在手机、电脑、小程序的使用次数合并计算
+    </view>
+    <input
+      class="input"
+      type="number"
+      maxlength="11"
+      value="{{loginPhone}}"
+      placeholder="请输入 11 位手机号"
+      placeholder-class="ph"
+      bindinput="onPhoneInput"
+      style="margin-bottom:16rpx;"
+    />
+    <view style="display:flex;gap:16rpx;">
+      <input
+        class="input"
+        type="number"
+        maxlength="6"
+        value="{{loginCode}}"
+        placeholder="6 位验证码"
+        placeholder-class="ph"
+        bindinput="onCodeInput"
+        style="flex:1;"
+      />
+      <button
+        class="btn-ghost"
+        size="mini"
+        disabled="{{loginCountdown > 0 || loginLoading}}"
+        bindtap="sendCode"
+      >{{loginCountdown > 0 ? loginCountdown + 's' : '获取验证码'}}</button>
+    </view>
+    <view class="err" wx:if="{{loginError}}">{{loginError}}</view>
+    <button class="btn-primary" loading="{{loginLoading}}" bindtap="doLogin">登录 / 注册</button>
+  </view>
+
+  <!-- 账号信息（计费开启且已登录）-->
+  <view class="card account" wx:if="{{me && me.billing && me.billing.enabled && me.loggedIn}}">
+    <text class="account-phone">已登录 {{me.user.phone}}</text>
+    <text class="account-quota">剩余免费 {{me.billing.freeRemaining}} 次</text>
+    <text class="account-logout" bindtap="logout">退出</text>
+  </view>
+
+  <!-- 输入区（计费关闭 或 已登录时显示）-->
+  <view class="card" wx:if="{{!me || !me.billing || !me.billing.enabled || me.loggedIn}}">
     <view class="field">
       <view class="label">中考分数</view>
       <input
@@ -39,6 +84,29 @@
     </button>
 
     <view class="err" wx:if="{{error}}">{{error}}</view>
+  </view>
+
+  <!-- 付费墙 -->
+  <view class="paywall" wx:if="{{paywall}}">
+    <view class="paywall-title">免费次数已用完</view>
+    <view class="paywall-desc">
+      前 2 次免费已使用完毕。支付 ¥{{paywall.order.amountFen / 100}} 可查看本次完整推荐方案，
+      同一方案支付后可随时回看，不重复计次。
+    </view>
+    <view class="paywall-box" wx:if="{{paywall.preview}}">
+      本次方案共 {{paywall.preview.total}} 所学校：冲 {{paywall.preview.counts.risky}} 所 ·
+      稳 {{paywall.preview.counts.stable}} 所 · 保 {{paywall.preview.counts.safe}} 所
+    </view>
+    <view class="paywall-row">订单号：{{paywall.order.outTradeNo}}</view>
+    <view class="paywall-row">应付金额：¥{{paywall.order.amountFen / 100}}</view>
+    <view class="paywall-tip">
+      线上支付通道正在接入中。当前阶段请联系管理员完成支付，并提供上面的订单号；
+      管理员确认后，点击下方按钮获取结果。
+    </view>
+    <view class="paywall-actions">
+      <button class="btn-primary" bindtap="checkOrder">我已支付，刷新结果</button>
+      <button class="btn-ghost" bindtap="cancelPaywall">返回修改</button>
+    </view>
   </view>
 
   <!-- 结果摘要 -->

@@ -182,6 +182,64 @@ export const API_GROUPS = [
     ]
   },
   {
+    title: '账号与计费',
+    icon: 'u',
+    items: [
+      {
+        method: 'POST',
+        path: '/api/auth/send-code',
+        desc: '发送登录验证码（60 秒冷却，每小时最多 5 次）',
+        body: { phone: '13800138000' }
+      },
+      {
+        method: 'POST',
+        path: '/api/auth/login',
+        desc: '手机号 + 验证码登录，首次登录自动注册',
+        body: { phone: '13800138000', code: '123456' },
+        returns: '{ success, data: { token, user, billing: { enabled, freeRemaining, used, freeLimit, priceFen } } }'
+      },
+      {
+        method: 'GET',
+        path: '/api/me',
+        desc: '当前登录状态、免费剩余次数与计费配置',
+        returns: '{ success, data: { loggedIn, user, billing } }'
+      },
+      {
+        method: 'GET',
+        path: '/api/me/orders',
+        desc: '我的订单列表（需登录）'
+      },
+      {
+        method: 'GET',
+        path: '/api/orders/:no',
+        desc: '查询订单；已支付时返回该订单对应的推荐结果（需登录）',
+        params: { no: '商户订单号，如 TZ1797...' }
+      },
+      {
+        method: 'GET',
+        path: '/api/admin/orders',
+        desc: '管理员查看待支付订单（需 X-Admin-Token）',
+        params: { status: 'pending' }
+      },
+      {
+        method: 'POST',
+        path: '/api/admin/orders/:no/paid',
+        desc: '管理员手动确认支付（stage0，无支付通道时使用）',
+        params: { no: '订单号' }
+      },
+      {
+        method: 'POST',
+        path: '/api/pay/notify/wechat',
+        desc: '微信支付回调（通道接入后启用）'
+      },
+      {
+        method: 'POST',
+        path: '/api/pay/notify/alipay',
+        desc: '支付宝回调（通道接入后启用）'
+      }
+    ]
+  },
+  {
     title: '算法',
     icon: 'a',
     items: [

@@ -1,4 +1,5 @@
 import express from 'express';
+import { optionalAuth } from '../middleware/auth.js';
 import {
   getRecommendations,
   getSchoolRecommendation,
@@ -23,7 +24,7 @@ router.get('/info', getRecommendationInfo);
  *   targetYear: 2027
  * }
  */
-router.post('/', getRecommendations);
+router.post('/', optionalAuth, getRecommendations);
 
 /**
  * 根据分数范围获取推荐学校

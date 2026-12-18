@@ -3,6 +3,13 @@ import {
   getSchoolRecommendationInfo,
   getSchoolsByScoreRange
 } from '../services/recommendationService.js';
+import {
+  billingEnabled,
+  getUsageSummary,
+  claimFreeUsage,
+  createOrder,
+  priceFen
+} from '../services/billingService.js';
 
 /**
  * 生成志愿推荐方案（核心API）
@@ -42,9 +49,83 @@ async function getRecommendations(req, res) {
       return res.status(400).json(recommendations);
     }
 
-    res.json({
+    // ---------- 计费关闭：保持原有免费行为 ----------
+    if (!billingEnabled()) {
+      return res.json({
+        success: true,
+        data: recommendations,
+        billing: { enabled: false }
+      });
+    }
+
+    // ---------- 计费开启：必须登录 ----------
+    if (!req.user) {
+      return res.status(401).json({
+        success: false,
+        code: 'NEED_LOGIN',
+        error: '请先使用手机号登录'
+      });
+    }
+
+    // 尝试消耗一次免费额度（事务内判定，避免并发超发）
+    const claim = await claimFreeUsage(req.user.userId, {
+      targetYear: Number(targetYear),
+      score: Number(studentScore),
+      juniorSchoolId
+    });
+
+    if (claim.free) {
+      const summary = await getUsageSummary(req.user.userId);
+      return res.json({
+        success: true,
+        data: recommendations,
+        billing: {
+          enabled: true,
+          freeRemaining: summary.freeRemaining,
+          used: summary.used
+        }
+      });
+    }
+
+    // ---------- 免费额度用尽：下单 + 返回预览 ----------
+    const order = await createOrder(req.user.userId, {
+      studentScore: Number(studentScore),
+      juniorSchoolId,
+      targetYear: Number(targetYear)
+    });
+
+    const recs = recommendations.recommendations || {};
+    const preview = {
+      total: recommendations.totalRecommendations,
+      counts: {
+        risky: (recs.risky || []).length,
+        stable: (recs.stable || []).length,
+        safe: (recs.safe || []).length
+      },
+      samples: {
+        risky: recs.risky?.[0]?.schoolName || null,
+        stable: recs.stable?.[0]?.schoolName || null,
+        safe: recs.safe?.[0]?.schoolName || null
+      }
+    };
+
+    const summary = await getUsageSummary(req.user.userId);
+    return res.json({
       success: true,
-      data: recommendations
+      needPay: true,
+      order: {
+        outTradeNo: order.out_trade_no,
+        amountFen: order.amount,
+        expiresAt: order.expires_at
+      },
+      preview,
+      billing: {
+        enabled: true,
+        priceFen: priceFen(),
+        freeRemaining: summary.freeRemaining,
+        used: summary.used
+      },
+      message: '免费次数已用完，支付后可查看完整推荐方案'
     });
   } catch (error) {
     res.status(500).json({

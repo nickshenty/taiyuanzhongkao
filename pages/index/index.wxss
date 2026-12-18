@@ -359,3 +359,89 @@
   font-size: 25rpx;
   color: #94a3b8;
 }
+
+
+/* ---------- 账号 / 计费 ---------- */
+.account {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.account-phone {
+  font-size: 25rpx;
+  color: #334155;
+}
+.account-quota {
+  font-size: 24rpx;
+  color: #2563eb;
+  font-weight: 500;
+}
+.account-logout {
+  font-size: 24rpx;
+  color: #64748b;
+  padding: 8rpx 12rpx;
+  border: 1rpx solid #cbd5e1;
+  border-radius: 8rpx;
+}
+
+.btn-ghost {
+  background: #fff;
+  border: 1rpx solid #cbd5e1;
+  color: #334155;
+  font-size: 25rpx;
+  border-radius: 10rpx;
+  padding: 0 24rpx;
+  height: 88rpx;
+  line-height: 88rpx;
+  margin: 0;
+}
+.btn-ghost::after { border: none; }
+
+/* ---------- 付费墙 ---------- */
+.paywall {
+  background: #fffbeb;
+  border: 1rpx solid #fde68a;
+  border-radius: 20rpx;
+  padding: 28rpx;
+  margin-bottom: 24rpx;
+}
+.paywall-title {
+  font-size: 32rpx;
+  font-weight: 600;
+  color: #92400e;
+}
+.paywall-desc {
+  margin-top: 10rpx;
+  font-size: 25rpx;
+  color: #92400e;
+  line-height: 1.7;
+}
+.paywall-box {
+  margin-top: 16rpx;
+  background: rgba(255,255,255,0.75);
+  border-radius: 10rpx;
+  padding: 16rpx 20rpx;
+  font-size: 24rpx;
+  color: #92400e;
+  line-height: 1.7;
+}
+.paywall-row {
+  margin-top: 10rpx;
+  font-size: 25rpx;
+  color: #78350f;
+}
+.paywall-tip {
+  margin-top: 16rpx;
+  background: rgba(255,255,255,0.75);
+  border-radius: 10rpx;
+  padding: 16rpx 20rpx;
+  font-size: 23rpx;
+  color: #92400e;
+  line-height: 1.7;
+}
+.paywall-actions {
+  margin-top: 20rpx;
+  display: flex;
+  gap: 16rpx;
+}
+.paywall-actions .btn-primary { flex: 1; margin-top: 0; }

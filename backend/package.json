@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
-    "test": "node tests/algorithm.test.mjs && node tests/classification.test.mjs",
+    "test": "node tests/algorithm.test.mjs && node tests/classification.test.mjs && node tests/billing.test.mjs",
     "seed": "node database/seeds/import_all.js",
     "test:smoke": "node smoke-test.mjs"
   },

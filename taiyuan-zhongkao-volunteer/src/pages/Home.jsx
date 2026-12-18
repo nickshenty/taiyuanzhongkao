@@ -2,7 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import ScoreInput from '../components/forms/ScoreInput'
 import RecommendationCard from '../components/cards/RecommendationCard'
+import LoginCard from '../components/auth/LoginCard'
+import Paywall from '../components/billing/Paywall'
 import { loadJuniorSchools, loadRecommendations } from '../utils/dataService'
+import { api, auth } from '../utils/api'
 import { useAsync } from '../utils/hooks'
 import { STRATEGIES, STRATEGY_ORDER, DEFAULT_TARGET_YEAR } from '../utils/constants'
 
@@ -12,6 +15,24 @@ export default function Home() {
   const [recError, setRecError] = useState('')
   const [searchParams, setSearchParams] = useSearchParams()
   const autoRan = useRef(false)
+
+  // ---------- 账号与计费 ----------
+  const [me, setMe] = useState(null) // /api/me 返回的 data
+  const [paywall, setPaywall] = useState(null) // { order, preview }
+
+  async function refreshMe() {
+    try {
+      const res = await api.me()
+      setMe(res.data)
+    } catch {
+      setMe(null)
+    }
+  }
+
+  useEffect(() => {
+    refreshMe()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const { data: juniorData, loading: juniorLoading, error: juniorError } = useAsync(
     loadJuniorSchools,
@@ -32,22 +53,51 @@ export default function Home() {
   }, [paramScore, paramJunior, juniorList.length])
 
   async function handleSubmit({ studentScore, juniorSchoolId }) {
+    // 标记已提交：避免下面的 setSearchParams 触发 URL 参数自动提交 effect，
+    // 造成同一次操作重复提交、消耗两次免费额度
+    autoRan.current = true
     setSubmitting(true)
     setRecError('')
     try {
-      const data = await loadRecommendations({
+      const res = await loadRecommendations({
         studentScore,
         juniorSchoolId,
         targetYear: DEFAULT_TARGET_YEAR,
       })
-      setResult(data)
+
+      if (res?.needPay) {
+        // 免费次数用完：展示付费墙
+        setResult(null)
+        setPaywall({ order: res.order, preview: res.preview })
+        refreshMe()
+        return
+      }
+
+      setResult(res.data)
+      setPaywall(null)
       setSearchParams({ score: String(studentScore), junior: juniorSchoolId }, { replace: true })
+      refreshMe()
     } catch (e) {
       setRecError(e.message || '推荐生成失败')
       setResult(null)
     } finally {
       setSubmitting(false)
     }
+  }
+
+  /** 付费墙：支付确认后拿到结果 */
+  function handlePaid(data) {
+    setPaywall(null)
+    setResult(data)
+    refreshMe()
+  }
+
+  /** 退出登录 */
+  function logout() {
+    auth.clear()
+    setResult(null)
+    setPaywall(null)
+    refreshMe()
   }
 
   return (
@@ -68,22 +118,59 @@ export default function Home() {
         </div>
       )}
 
-      <ScoreInput
-        // 带参数进入时回填表单；key 变化会重建组件以应用初始值
-        key={`${paramScore || ''}-${paramJunior || ''}`}
-        juniorSchools={juniorList}
-        initialScore={paramScore || ''}
-        initialJunior={
-          paramJunior ? juniorList.find((j) => j.id === paramJunior) || null : null
-        }
-        loading={submitting || juniorLoading}
-        onSubmit={handleSubmit}
-      />
+      {/* ---------- 账号与计费 ---------- */}
+      {me?.billing?.enabled && !me?.loggedIn && <LoginCard onSuccess={refreshMe} />}
+
+      {me?.billing?.enabled && me?.loggedIn && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm">
+          <div className="text-slate-600">
+            已登录 <b className="text-slate-900">{me.user?.phone}</b>
+            <span className="mx-2 text-slate-300">|</span>
+            剩余免费次数{' '}
+            <b className="text-blue-600">{me.billing.freeRemaining}</b> 次
+            <span className="ml-2 text-xs text-slate-400">
+              （共 {me.billing.freeLimit} 次免费，之后 ¥{(me.billing.priceFen / 100).toFixed(2)}/次）
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={logout}
+            className="rounded border border-slate-300 px-2.5 py-1 text-xs text-slate-600 hover:bg-slate-50"
+          >
+            退出登录
+          </button>
+        </div>
+      )}
+
+      {/* 计费开启且未登录时，不显示输入区 */}
+      {(!me?.billing?.enabled || me?.loggedIn) && (
+        <ScoreInput
+          // 带参数进入时回填表单；key 变化会重建组件以应用初始值
+          key={`${paramScore || ''}-${paramJunior || ''}`}
+          juniorSchools={juniorList}
+          initialScore={paramScore || ''}
+          initialJunior={
+            paramJunior ? juniorList.find((j) => j.id === paramJunior) || null : null
+          }
+          loading={submitting || juniorLoading}
+          onSubmit={handleSubmit}
+        />
+      )}
 
       {recError && (
         <div className="rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
           {recError}
         </div>
+      )}
+
+      {/* ---------- 付费墙 ---------- */}
+      {paywall && (
+        <Paywall
+          order={paywall.order}
+          preview={paywall.preview}
+          onPaid={handlePaid}
+          onCancel={() => setPaywall(null)}
+        />
       )}
 
       {result && (

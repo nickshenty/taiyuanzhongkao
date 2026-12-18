@@ -49,10 +49,13 @@ export async function loadSchoolDetail(code) {
   }
 }
 
-/** 志愿推荐 */
+/**
+ * 志愿推荐
+ * 返回完整响应体：计费开启时可能包含 needPay / order / preview
+ * （未开启计费时为 { success, data, billing:{enabled:false} }）
+ */
 export async function loadRecommendations(payload) {
-  const res = await api.getRecommendations(payload)
-  return res.data
+  return api.getRecommendations(payload)
 }
 
 /** 预测统计（置信度分布、回测指标） */

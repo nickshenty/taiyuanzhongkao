@@ -10,8 +10,20 @@
 const { API_BASE } = require('./config')
 
 const TIMEOUT = 15000
+const TOKEN_KEY = 'tyzk_token'
+
+const auth = {
+  getToken() {
+    try { return wx.getStorageSync(TOKEN_KEY) || '' } catch (e) { return '' }
+  },
+  setToken(t) {
+    try { t ? wx.setStorageSync(TOKEN_KEY, t) : wx.removeStorageSync(TOKEN_KEY) } catch (e) {}
+  },
+  clear() { auth.setToken('') }
+}
 
 function request(path, { method = 'GET', data = null, needAuth = false } = {}) {
+  const token = auth.getToken()
   return new Promise((resolve, reject) => {
     wx.request({
       url: `${API_BASE}/api${path}`,
@@ -19,7 +31,8 @@ function request(path, { method = 'GET', data = null, needAuth = false } = {}) {
       data: data || undefined,
       timeout: TIMEOUT,
       header: {
-        'content-type': 'application/json'
+        'content-type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {})
       },
       success(res) {
         const { statusCode, data: body } = res
@@ -56,17 +69,33 @@ function request(path, { method = 'GET', data = null, needAuth = false } = {}) {
 }
 
 module.exports = {
+  auth,
+
   /** 全部初中学校（用于选校） */
   getJuniorSchools() {
     return request('/junior-schools/list/all').then(res => res.data || [])
   },
 
-  /** 志愿推荐 */
+  /** 志愿推荐：返回完整响应（计费开启时可能含 needPay/order/preview） */
   getRecommendations({ studentScore, juniorSchoolId, targetYear }) {
     return request('/recommendations', {
       method: 'POST',
       data: { studentScore, juniorSchoolId, targetYear }
-    }).then(res => res.data)
+    })
+  },
+
+  // ---------- 账号 / 计费 ----------
+  sendCode(phone) {
+    return request('/auth/send-code', { method: 'POST', data: { phone } })
+  },
+  login(phone, code) {
+    return request('/auth/login', { method: 'POST', data: { phone, code } })
+  },
+  me() {
+    return request('/me')
+  },
+  getOrder(outTradeNo) {
+    return request(`/orders/${encodeURIComponent(outTradeNo)}`)
   },
 
   /** 学校详情：历年分数线 + 预测 */

@@ -8,9 +8,35 @@
 const BASE =
   (import.meta.env.VITE_API_BASE || '').replace(/\/$/, '') + '/api'
 
+const TOKEN_KEY = 'tyzk_token'
+
+export const auth = {
+  getToken: () => {
+    try {
+      return localStorage.getItem(TOKEN_KEY) || ''
+    } catch {
+      return ''
+    }
+  },
+  setToken: (t) => {
+    try {
+      if (t) localStorage.setItem(TOKEN_KEY, t)
+      else localStorage.removeItem(TOKEN_KEY)
+    } catch {
+      /* 隐私模式下忽略 */
+    }
+  },
+  clear: () => auth.setToken('')
+}
+
 async function request(path, options = {}) {
+  const token = auth.getToken()
   const res = await fetch(`${BASE}${path}`, {
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(options.headers || {}),
+    },
     ...options,
   })
 
@@ -74,6 +100,15 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ studentScore, juniorSchoolId, targetYear }),
     }),
+
+  // ---------- 账号 / 计费 ----------
+  sendCode: (phone) =>
+    request('/auth/send-code', { method: 'POST', body: JSON.stringify({ phone }) }),
+  login: (phone, code) =>
+    request('/auth/login', { method: 'POST', body: JSON.stringify({ phone, code }) }),
+  me: () => request('/me'),
+  getOrder: (outTradeNo) => request(`/orders/${encodeURIComponent(outTradeNo)}`),
+  myOrders: () => request('/me/orders'),
 
   // ---------- 算法信息 ----------
   getAlgorithmInfo: () => request('/algorithm/info'),

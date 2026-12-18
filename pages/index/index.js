@@ -7,6 +7,15 @@ Page({
     targetYear: config.TARGET_YEAR,
     disclaimer: config.DISCLAIMER,
 
+    // ---------- 账号 / 计费 ----------
+    me: null,
+    loginPhone: '',
+    loginCode: '',
+    loginLoading: false,
+    loginCountdown: 0,
+    loginError: '',
+
+    // ---------- 输入 ----------
     score: '',
     junior: null,
     loading: false,
@@ -21,14 +30,102 @@ Page({
     // 推荐结果
     result: null,
     groups: [],
-    quotaNote: ''
+    quotaNote: '',
+
+    // 付费墙
+    paywall: null
   },
 
   onLoad() {
     this.loadJuniorSchools()
+    this.refreshMe()
   },
 
-  /** 拉取初中学校列表（145 所，用于选校） */
+  onShow() {
+    this.refreshMe()
+  },
+
+  /** 查询登录状态与剩余免费次数 */
+  refreshMe() {
+    api
+      .me()
+      .then((res) => this.setData({ me: res.data }))
+      .catch(() => {})
+  },
+
+  // ==================== 登录 ====================
+  onPhoneInput(e) {
+    this.setData({ loginPhone: e.detail.value, loginError: '' })
+  },
+
+  onCodeInput(e) {
+    this.setData({ loginCode: e.detail.value, loginError: '' })
+  },
+
+  sendCode() {
+    const phone = String(this.data.loginPhone || '').trim()
+    if (!/^1[3-9]\d{9}$/.test(phone)) {
+      return this.setData({ loginError: '请输入正确的 11 位手机号' })
+    }
+    if (this.data.loginCountdown > 0) return
+
+    this.setData({ loginLoading: true, loginError: '' })
+    api
+      .sendCode(phone)
+      .then((res) => {
+        const devCode = res && res.data && res.data.devCode
+        this.setData({
+          loginLoading: false,
+          loginCountdown: 60,
+          ...(devCode ? { loginCode: devCode, loginError: `（开发环境）验证码 ${devCode}` } : {})
+        })
+        this._startCountdown()
+      })
+      .catch((err) => this.setData({ loginLoading: false, loginError: err.message }))
+  },
+
+  _startCountdown() {
+    if (this._timer) clearInterval(this._timer)
+    this._timer = setInterval(() => {
+      const next = this.data.loginCountdown - 1
+      if (next <= 0) {
+        clearInterval(this._timer)
+        this._timer = null
+        this.setData({ loginCountdown: 0 })
+      } else {
+        this.setData({ loginCountdown: next })
+      }
+    }, 1000)
+  },
+
+  doLogin() {
+    const phone = String(this.data.loginPhone || '').trim()
+    const code = String(this.data.loginCode || '').trim()
+    if (!/^1[3-9]\d{9}$/.test(phone)) {
+      return this.setData({ loginError: '请输入正确的 11 位手机号' })
+    }
+    if (!/^\d{6}$/.test(code)) {
+      return this.setData({ loginError: '请输入 6 位验证码' })
+    }
+
+    this.setData({ loginLoading: true, loginError: '' })
+    api
+      .login(phone, code)
+      .then((res) => {
+        api.auth.setToken(res.data.token)
+        this.setData({ loginLoading: false, loginPhone: '', loginCode: '' })
+        this.refreshMe()
+      })
+      .catch((err) => this.setData({ loginLoading: false, loginError: err.message }))
+  },
+
+  logout() {
+    api.auth.clear()
+    this.setData({ me: null, result: null, groups: [], paywall: null, quotaNote: '' })
+    this.refreshMe()
+  },
+
+  // ==================== 选校 ====================
   loadJuniorSchools() {
     api
       .getJuniorSchools()
@@ -36,9 +133,7 @@ Page({
         this.setData({ juniorList: list, filteredJuniors: list })
       })
       .catch((err) => {
-        this.setData({
-          error: `无法加载初中学校列表：${err.message}`
-        })
+        this.setData({ error: `无法加载初中学校列表：${err.message}` })
       })
   },
 
@@ -46,7 +141,6 @@ Page({
     this.setData({ score: e.detail.value, error: '' })
   },
 
-  // ---------- 选校弹层 ----------
   openJuniorPicker() {
     this.setData({ juniorOpen: true, keyword: '', filteredJuniors: this.data.juniorList })
   },
@@ -72,7 +166,7 @@ Page({
 
   noop() {},
 
-  // ---------- 提交 ----------
+  // ==================== 提交 ====================
   onSubmit() {
     const score = Number(this.data.score)
     if (!this.data.score || isNaN(score)) {
@@ -93,20 +187,62 @@ Page({
         juniorSchoolId: this.data.junior.id,
         targetYear: config.TARGET_YEAR
       })
-      .then((data) => {
+      .then((res) => {
+        if (res.needPay) {
+          // 免费次数用完 → 展示付费墙
+          return this.setData({
+            loading: false,
+            paywall: { order: res.order, preview: res.preview },
+            result: null,
+            groups: []
+          })
+        }
+        const data = res.data
         this.setData({
           result: data,
           groups: buildGroups(data),
-          quotaNote: data.quotaNote || '',
+          quotaNote: (data && data.quotaNote) || '',
+          paywall: null,
           loading: false
         })
+        this.refreshMe()
       })
       .catch((err) => {
         this.setData({ loading: false, error: err.message })
       })
   },
 
-  // ---------- 跳转 ----------
+  // ==================== 付费墙 ====================
+  checkOrder() {
+    const pw = this.data.paywall
+    if (!pw || !pw.order) return
+    api
+      .getOrder(pw.order.outTradeNo)
+      .then((res) => {
+        const st = res.data.order.status
+        if (st === 'paid') {
+          const data = res.data.result
+          if (data) {
+            this.setData({
+              result: data,
+              groups: buildGroups(data),
+              quotaNote: (data && data.quotaNote) || '',
+              paywall: null
+            })
+            this.refreshMe()
+          }
+        } else {
+          wx.showToast({ title: '尚未支付', icon: 'none' })
+        }
+      })
+      .catch((err) => wx.showToast({ title: err.message, icon: 'none' }))
+  },
+
+  cancelPaywall() {
+    this.setData({ paywall: null })
+  },
+
+  // ==================== 跳转 ====================
   toSchool(e) {
     const code = e.currentTarget.dataset.code
     wx.navigateTo({ url: `/pages/school/school?code=${code}` })
@@ -117,9 +253,6 @@ Page({
     const title = result
       ? `${score} 分（${junior.name}）的 2027 志愿推荐`
       : `${config.APP_NAME} · 输入分数看冲稳保`
-    return {
-      title,
-      path: '/pages/index/index'
-    }
+    return { title, path: '/pages/index/index' }
   }
 })
