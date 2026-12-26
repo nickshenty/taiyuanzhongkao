@@ -5,6 +5,8 @@ import {
   freeLimit,
   priceFen
 } from '../services/billingService.js';
+import { wechatConfigured } from '../services/payments/wechatPay.js';
+import { alipayConfigured } from '../services/payments/alipay.js';
 
 /** POST /api/auth/send-code  { phone } */
 export async function sendCode(req, res) {
@@ -33,7 +35,8 @@ export async function login(req, res) {
           used: summary.used,
           freeLimit: freeLimit(),
           priceFen: priceFen()
-        }
+        },
+        channels: { wechat: wechatConfigured(), alipay: alipayConfigured() }
       }
     });
   } catch (e) {
@@ -47,13 +50,15 @@ export async function login(req, res) {
  */
 export async function me(req, res) {
   const enabled = billingEnabled();
+  const channels = { wechat: wechatConfigured(), alipay: alipayConfigured() };
   if (!req.user) {
     return res.json({
       success: true,
       data: {
         loggedIn: false,
         user: null,
-        billing: { enabled, freeLimit: freeLimit(), priceFen: priceFen() }
+        billing: { enabled, freeLimit: freeLimit(), priceFen: priceFen() },
+        channels
       }
     });
   }
@@ -72,7 +77,8 @@ export async function me(req, res) {
           used: summary.used,
           freeLimit: summary.freeLimit,
           priceFen: summary.priceFen
-        }
+        },
+        channels
       }
     });
   } catch (e) {

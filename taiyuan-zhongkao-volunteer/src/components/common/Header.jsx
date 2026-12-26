@@ -4,6 +4,7 @@ const links = [
   { to: '/', label: '首页' },
   { to: '/compare', label: '数据对比' },
   { to: '/profile', label: '关于' },
+  { to: '/account', label: '我的' },
 ]
 
 export default function Header() {

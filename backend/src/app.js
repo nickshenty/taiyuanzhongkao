@@ -1,4 +1,6 @@
 import express from 'express';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import cors from 'cors';
 import bodyParser from 'body-parser';
 import dotenv from 'dotenv';
@@ -17,6 +19,7 @@ import { securityHeaders, rateLimit } from './middleware/security.js';
 dotenv.config();
 
 const app = express();
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 // 位于 Nginx 等反向代理之后时，需信任代理才能取到真实客户端 IP（限流按 IP 计数）
 app.set('trust proxy', Number(process.env.TRUST_PROXY ?? 1));
@@ -41,7 +44,15 @@ app.use(
 );
 
 // 请求体大小限制，防止超大 payload 占满内存
-app.use(bodyParser.json({ limit: process.env.BODY_LIMIT || '256kb' }));
+app.use(
+  bodyParser.json({
+    limit: process.env.BODY_LIMIT || '256kb',
+    // 保留原始请求体：微信支付 APIv3 回调验签需要原文
+    verify: (req, res, buf) => {
+      req.rawBody = buf;
+    }
+  })
+);
 app.use(bodyParser.urlencoded({ extended: true, limit: process.env.BODY_LIMIT || '256kb' }));
 
 // 全局限流
@@ -122,6 +133,11 @@ app.use(
 
 // 账号 / 订单 / 支付（收费功能）
 app.use('/api', billingRoutes);
+
+// 管理员订单页（stage0 人工确认收款；页面内需输入 ADMIN_TOKEN）
+app.get('/admin', (req, res) => {
+  res.sendFile(path.join(__dirname, '../public/admin.html'));
+});
 
 // 算法信息（唯一事实来源：config/algorithmInfo.js）
 app.get('/api/algorithm/info', (req, res) => {

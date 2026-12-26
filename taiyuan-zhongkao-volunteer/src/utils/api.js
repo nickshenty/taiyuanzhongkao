@@ -109,6 +109,18 @@ export const api = {
   me: () => request('/me'),
   getOrder: (outTradeNo) => request(`/orders/${encodeURIComponent(outTradeNo)}`),
   myOrders: () => request('/me/orders'),
+  myUsage: () => request('/me/usage'),
+  getUsageResult: (id) => request(`/me/usage/${id}/result`),
+  cancelOrder: (outTradeNo) =>
+    request(`/orders/${encodeURIComponent(outTradeNo)}/cancel`, {
+      method: 'POST',
+      body: '{}',
+    }),
+  payOrder: (outTradeNo, channel) =>
+    request(`/orders/${encodeURIComponent(outTradeNo)}/pay`, {
+      method: 'POST',
+      body: JSON.stringify({ channel }),
+    }),
 
   // ---------- 算法信息 ----------
   getAlgorithmInfo: () => request('/algorithm/info'),

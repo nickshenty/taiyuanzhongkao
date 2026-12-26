@@ -168,6 +168,7 @@ export default function Home() {
         <Paywall
           order={paywall.order}
           preview={paywall.preview}
+          channels={me?.channels}
           onPaid={handlePaid}
           onCancel={() => setPaywall(null)}
         />

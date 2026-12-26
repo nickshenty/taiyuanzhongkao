@@ -373,3 +373,92 @@ ADMIN_TOKEN=<随机字符串>
 - 微信 H5 / 支付宝 手机网站支付接入（需商户号 + 备案域名 + HTTPS）
 - 真实短信服务
 - 小程序端登录与付费墙同步
+
+---
+
+## 十四、阶段 1 实现记录（2026-12-26）
+
+不依赖外部凭证的部分已全部就绪，配置凭证后即可启用。
+
+### 1. 账号中心（Web `/account`）
+
+- 登录状态、剩余免费次数、退出登录
+- **我的方案**：按 usage_records 列出历史方案，点"查看方案"可回看完整推荐
+  （免费与付费都可回看，**不重复计次**）
+- **我的订单**：状态（待支付/已支付/已关闭/已退款）、继续支付、取消
+- 新增接口：`GET /api/me/usage`、`GET /api/me/usage/:id/result`、
+  `POST /api/orders/:no/cancel`
+
+### 2. 订单全生命周期
+
+- 待支付订单超 30 分钟**惰性关闭**（查询订单时判定，不依赖定时任务）
+- 用户可取消自己的待支付订单
+- 管理员退款 `POST /api/admin/orders/:no/refund`（异常兜底：撤销付费使用记录）
+- **管理页 `/admin`**（输入 ADMIN_TOKEN）：按状态筛选订单、确认收款、退款
+  （Nginx 已加 `/admin` 反向代理）
+
+### 3. 真实支付通道适配器（配置凭证后启用）
+
+| 渠道 | 实现 |
+|------|------|
+| 微信支付 API v3 | H5 支付（手机浏览器）、Native 扫码（PC）；请求签名 RSA-SHA256 |
+| 微信回调 | 微信支付公钥验签、时间戳防重放、AES-256-GCM 解密 resource |
+| 支付宝 | 手机网站支付 `alipay.trade.wap.pay`、电脑网站支付 `alipay.trade.page.pay`；RSA2 签名 |
+| 支付宝回调 | 支付宝公钥验签、app_id/金额校验、返回纯文本 success |
+
+- 下单接口：`POST /api/orders/:no/pay {channel}`，
+  channel ∈ `wechat_h5 | wechat_native | alipay_wap | alipay_page`
+- 回调：`POST /api/pay/notify/wechat`、`/api/pay/notify/alipay`
+  （金额校验 + `markOrderPaid` 幂等）
+- 前端付费墙：`/api/me` 返回 `channels`，配置了哪个渠道就显示哪个支付按钮；
+  PC 微信扫码用 `qrcode` 生成二维码，支付后仍由 3 秒轮询自动刷新
+- 未配置时返回 `PAYMENT_NOT_CONFIGURED`，保留原有管理员人工确认流程
+- app.js 已保留 `req.rawBody`（微信回调验签需要原文）
+
+### 4. 阿里云短信适配器
+
+- `SMS_PROVIDER=aliyun`：RPC 签名（HMAC-SHA1）调用 dysmsapi `SendSms`，无需 SDK
+- 需要：`ALIYUN_SMS_ACCESS_KEY_ID` / `ALIYUN_SMS_ACCESS_KEY_SECRET`、
+  `ALIYUN_SMS_SIGN_NAME`、`ALIYUN_SMS_TEMPLATE_CODE`
+
+### 5. 需要配置的环境变量（凭证下来后填空）
+
+```env
+# 微信支付（API v3）
+WECHAT_APP_ID=
+WECHAT_MCH_ID=
+WECHAT_MCH_SERIAL_NO=
+WECHAT_PRIVATE_KEY_PATH=/srv/taiyuanzhongkao/backend/certs/apiclient_key.pem
+WECHAT_API_V3_KEY=
+WECHAT_PAY_PUBLIC_KEY_PATH=/srv/taiyuanzhongkao/backend/certs/wechatpay_pub.pem
+WECHAT_NOTIFY_URL=https://你的域名/api/pay/notify/wechat
+
+# 支付宝
+ALIPAY_APP_ID=
+ALIPAY_PRIVATE_KEY=
+ALIPAY_PUBLIC_KEY=
+ALIPAY_NOTIFY_URL=https://你的域名/api/pay/notify/alipay
+ALIPAY_RETURN_URL=https://你的域名/account
+ALIPAY_GATEWAY=https://openapi.alipay.com/gateway.do
+
+# 阿里云短信
+SMS_PROVIDER=aliyun
+ALIYUN_SMS_ACCESS_KEY_ID=
+ALIYUN_SMS_ACCESS_KEY_SECRET=
+ALIYUN_SMS_SIGN_NAME=
+ALIYUN_SMS_TEMPLATE_CODE=
+```
+
+> 回调地址必须是 **HTTPS**，因此支付通道启用仍需先完成域名备案与 HTTPS。
+
+### 6. 测试
+
+- 单元测试新增 10 项（微信签名/验签/解密、支付宝签名/URL、阿里云短信签名）
+- 浏览器端到端 10 项全过：登录 → 2 次免费 → 付费墙 → 人工确认 →
+  出结果 → 账号页 → 回看历史方案 → 我的订单 → 取消订单 → 管理页
+
+### 7. 仍未完成（等外部条件）
+
+- 用**真实商户号**联调支付（需营业执照 + 备案域名 + 商户号）
+- 用真实短信凭证联调短信发送
+- 小程序端的账号中心与支付按钮（小程序目前已有登录 + 付费墙）

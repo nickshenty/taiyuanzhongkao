@@ -211,9 +211,31 @@ export const API_GROUPS = [
       },
       {
         method: 'GET',
+        path: '/api/me/usage',
+        desc: '我的使用记录 / 方案历史（需登录）'
+      },
+      {
+        method: 'GET',
+        path: '/api/me/usage/:id/result',
+        desc: '回看历史方案结果（不计次，需登录）',
+        params: { id: '使用记录 ID' }
+      },
+      {
+        method: 'GET',
         path: '/api/orders/:no',
         desc: '查询订单；已支付时返回该订单对应的推荐结果（需登录）',
         params: { no: '商户订单号，如 TZ1797...' }
+      },
+      {
+        method: 'POST',
+        path: '/api/orders/:no/cancel',
+        desc: '取消自己的待支付订单（需登录）'
+      },
+      {
+        method: 'POST',
+        path: '/api/orders/:no/pay',
+        desc: '发起支付：返回跳转地址或二维码内容（需登录）',
+        body: { channel: 'wechat_h5 | wechat_native | alipay_wap | alipay_page' }
       },
       {
         method: 'GET',
@@ -225,6 +247,12 @@ export const API_GROUPS = [
         method: 'POST',
         path: '/api/admin/orders/:no/paid',
         desc: '管理员手动确认支付（stage0，无支付通道时使用）',
+        params: { no: '订单号' }
+      },
+      {
+        method: 'POST',
+        path: '/api/admin/orders/:no/refund',
+        desc: '管理员退款（异常兜底，同时撤销付费使用记录）',
         params: { no: '订单号' }
       },
       {

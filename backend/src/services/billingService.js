@@ -175,3 +175,73 @@ export async function markOrderPaid(outTradeNo, { channel = 'manual', transactio
 
   return { order: await getOrderByNo(outTradeNo), alreadyPaid: false };
 }
+
+/** 我的使用记录（方案历史），含所属订单信息 */
+export async function getUsageRecords(userId, limit = 100) {
+  return query(
+    `SELECT ur.id, ur.target_year, ur.score, ur.junior_school_id, ur.is_free,
+            ur.order_id, ur.created_at,
+            o.out_trade_no, o.status AS order_status, o.amount AS amount_fen,
+            js.name AS junior_school_name
+     FROM usage_records ur
+     LEFT JOIN orders o ON o.id = ur.order_id
+     LEFT JOIN junior_schools js ON js.id = ur.junior_school_id
+     WHERE ur.user_id = ?
+     ORDER BY ur.id DESC
+     LIMIT ?`,
+    [userId, Number(limit)]
+  );
+}
+
+/** 待支付订单若已过期，惰性置为 closed（不依赖定时任务） */
+export async function expireOrderIfNeeded(order) {
+  if (
+    order &&
+    order.status === 'pending' &&
+    order.expires_at &&
+    new Date(order.expires_at).getTime() < Date.now()
+  ) {
+    await query("UPDATE orders SET status = 'closed' WHERE id = ? AND status = 'pending'", [
+      order.id
+    ]);
+    return { ...order, status: 'closed' };
+  }
+  return order;
+}
+
+/** 用户取消自己的待支付订单 */
+export async function cancelOrder(outTradeNo, userId) {
+  const order = await getOrderByNo(outTradeNo, userId);
+  if (!order) throw Object.assign(new Error('订单不存在'), { status: 404 });
+  if (order.status !== 'pending') {
+    throw Object.assign(new Error('只有待支付订单可以取消'), { status: 409 });
+  }
+  await query("UPDATE orders SET status = 'closed' WHERE id = ? AND status = 'pending'", [order.id]);
+  return getOrderByNo(outTradeNo, userId);
+}
+
+/**
+ * 管理员退款（异常兜底，如支付成功但结果生成失败）
+ * 按规则已生成结果的订单不退，因此退款同时撤销本次付费使用记录。
+ */
+export async function refundOrder(outTradeNo) {
+  const order = await getOrderByNo(outTradeNo);
+  if (!order) throw Object.assign(new Error('订单不存在'), { status: 404 });
+  if (order.status !== 'paid') {
+    throw Object.assign(new Error('只有已支付订单可以退款'), { status: 409 });
+  }
+  await query("UPDATE orders SET status = 'refunded' WHERE id = ?", [order.id]);
+  await query('DELETE FROM usage_records WHERE order_id = ?', [order.id]);
+  return getOrderByNo(outTradeNo);
+}
+
+/** 管理员按状态查订单 */
+export async function listOrdersByStatus(status = 'pending', limit = 100) {
+  if (status === 'all') {
+    return query('SELECT * FROM orders ORDER BY id DESC LIMIT ?', [Number(limit)]);
+  }
+  return query('SELECT * FROM orders WHERE status = ? ORDER BY id DESC LIMIT ?', [
+    status,
+    Number(limit)
+  ]);
+}
