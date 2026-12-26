@@ -107,17 +107,19 @@ export default function Account() {
 
       {!me?.loggedIn && (
         <>
-          {me?.billing?.enabled === false && (
+          {me?.billing?.enabled === false ? (
             <div className="rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-600">
-              当前为免费开放阶段，计费功能尚未开启。
+              当前为免费开放阶段，账号与计费功能尚未开启。
+              无需登录即可使用全部功能。
             </div>
+          ) : (
+            <LoginCard
+              onSuccess={() => {
+                setLoading(true)
+                refresh()
+              }}
+            />
           )}
-          <LoginCard
-            onSuccess={() => {
-              setLoading(true)
-              refresh()
-            }}
-          />
         </>
       )}
 
